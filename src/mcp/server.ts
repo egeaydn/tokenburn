@@ -55,9 +55,7 @@ server.registerTool(
     inputSchema: {
       // z.enum: yalnızca bu dört değerden biri kabul edilir. Claude yanlış bir
       // değer yollarsa SDK isteği daha işlemeden reddeder.
-      by: z
-        .enum(["day", "month", "project", "model"])
-        .describe("Hangi açıdan gruplanacağı"),
+      by: z.enum(["day", "month", "project", "model"]).describe("Hangi açıdan gruplanacağı"),
 
       // optional(): bu parametre zorunlu değil.
       last: z
@@ -67,7 +65,9 @@ server.registerTool(
       provider: z
         .string()
         .optional()
-        .describe(`Sadece bu araçlar. Seçenekler: ${providerNames.join(", ")}. Virgülle birden fazla olabilir.`),
+        .describe(
+          `Sadece bu araçlar. Seçenekler: ${providerNames.join(", ")}. Virgülle birden fazla olabilir.`,
+        ),
       top: z
         .number()
         .int()

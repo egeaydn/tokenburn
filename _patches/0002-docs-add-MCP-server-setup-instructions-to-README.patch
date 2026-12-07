@@ -1,0 +1,53 @@
+From 59fd621ff8db2221689211ea9988e571d439045f Mon Sep 17 00:00:00 2001
+From: egeaydn <egeaydin.dev@gmail.com>
+Date: Mon, 7 Dec 2026 20:36:52 +0000
+Subject: [PATCH 2/2] docs: add MCP server setup instructions to README
+
+---
+ README.md | 30 ++++++++++++++++++++++++++++++
+ 1 file changed, 30 insertions(+)
+
+diff --git a/README.md b/README.md
+index 89e4372..d46a744 100644
+--- a/README.md
++++ b/README.md
+@@ -68,6 +68,36 @@ tokenburn project
+ 
+ Want another tool? Adding an adapter is one file, see [docs/writing-an-adapter.md](https://github.com/egeaydn/tokenburn/blob/master/docs/writing-an-adapter.md).
+ 
++## Use from Claude (MCP server)
++
++tokenburn also runs as an [MCP](https://modelcontextprotocol.io) server, so Claude Code can answer spending questions directly, for example "how much did I spend on AI tools this month, by model?"
++
++Requires Node 20 or newer and a local clone of this repository:
++
++```bash
++git clone https://github.com/egeaydn/tokenburn.git
++cd tokenburn
++pnpm install
++pnpm build
++```
++
++Register the server with Claude Code. `--scope user` makes it available in every project:
++
++```bash
++claude mcp add --scope user tokenburn -- node /absolute/path/to/tokenburn/dist/mcp.js
++```
++
++On Windows, use the full path with backslashes, for example `node C:\Users\you\tokenburn\dist\mcp.js`.
++
++Check that it is connected with `claude mcp list`, or type `/mcp` inside Claude Code. Then ask in plain language. Claude picks the right tool itself.
++
++The server exposes two tools:
++
++- `get_spend_summary`: totals grouped by `day`, `month`, `project` or `model`. Optional filters: `last` (for example `7d` or `2w`), `provider` (`claude-code`, `codex`) and `top` (first N rows).
++- `list_providers`: lists the AI tools whose logs tokenburn can read.
++
++The server reads your local logs and does not send anything anywhere. After you pull new changes, run `pnpm build` again so the server picks them up.
++
+ ## Commands
+ 
+ | Command | What it shows |
+-- 
+2.34.1
+

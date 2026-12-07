@@ -1,0 +1,40 @@
+From b4d2550b857148749297dcfc3add4b7663f40dc7 Mon Sep 17 00:00:00 2001
+From: egeaydn <egeaydin.dev@gmail.com>
+Date: Mon, 7 Dec 2026 20:36:52 +0000
+Subject: [PATCH 1/2] style: format MCP server to satisfy biome lint
+
+Wraps the zod chain for 'by' onto one line and breaks the long
+'provider' description onto its own line, matching biome's output.
+---
+ src/mcp/server.ts | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/src/mcp/server.ts b/src/mcp/server.ts
+index 3e73616..82db88a 100644
+--- a/src/mcp/server.ts
++++ b/src/mcp/server.ts
+@@ -55,9 +55,7 @@ server.registerTool(
+     inputSchema: {
+       // z.enum: yalnızca bu dört değerden biri kabul edilir. Claude yanlış bir
+       // değer yollarsa SDK isteği daha işlemeden reddeder.
+-      by: z
+-        .enum(["day", "month", "project", "model"])
+-        .describe("Hangi açıdan gruplanacağı"),
++      by: z.enum(["day", "month", "project", "model"]).describe("Hangi açıdan gruplanacağı"),
+ 
+       // optional(): bu parametre zorunlu değil.
+       last: z
+@@ -67,7 +65,9 @@ server.registerTool(
+       provider: z
+         .string()
+         .optional()
+-        .describe(`Sadece bu araçlar. Seçenekler: ${providerNames.join(", ")}. Virgülle birden fazla olabilir.`),
++        .describe(
++          `Sadece bu araçlar. Seçenekler: ${providerNames.join(", ")}. Virgülle birden fazla olabilir.`,
++        ),
+       top: z
+         .number()
+         .int()
+-- 
+2.34.1
+

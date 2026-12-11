@@ -94,6 +94,7 @@ On Windows, if the server does not start, use `"command": "cmd"` with `"args": [
 | Tool | What it does |
 |---|---|
 | `get_spend_summary` | Cost, cache savings and tokens grouped by `day`, `month`, `project` or `model`. Filters: `period` (`today`, `last_7_days`, `this_month`, `last_month`), `last` (`7d`, `2w`), `since`/`until`, `provider`, `model`, `top` |
+| `check_budget` | Compares spend with a USD limit (default: this month), with a month-end projection and the top 3 models by cost |
 | `list_providers` | Lists the AI tools whose logs tokenburn can read |
 
 Like the CLI, the server only reads files on your machine and makes no network requests.

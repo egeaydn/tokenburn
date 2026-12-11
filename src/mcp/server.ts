@@ -7,7 +7,8 @@
 //
 // Araçlar:
 //   1. get_spend_summary → gün/ay/proje/modele göre harcama özeti
-//   2. list_providers    → okunabilen AI kodlama araçları
+//   2. check_budget      → bir harcama sınırına göre durum ve ay sonu tahmini
+//   3. list_providers    → okunabilen AI kodlama araçları
 //
 // Açıklamalar (description) İngilizce, çünkü paket herkese açık ve Claude
 // hangi aracı seçeceğine bu metinlere bakarak karar veriyor.
@@ -19,7 +20,7 @@ import { z } from "zod";
 import pkg from "../../package.json" with { type: "json" };
 import { providerNames, selectProviders } from "../providers/index.js";
 import type { UsageRecord } from "../providers/types.js";
-import { periods, spendSummary } from "./tools.js";
+import { checkBudget, periods, spendSummary } from "./tools.js";
 
 const server = new McpServer({
   name: "tokenburn",
@@ -91,6 +92,21 @@ server.registerTool(
     },
   },
   (args) => respond(() => spendSummary(realSource, args)),
+);
+
+server.registerTool(
+  "check_budget",
+  {
+    description:
+      "Checks AI coding spend against a USD limit. Defaults to the current calendar month and, " +
+      "for this_month, projects the month-end total from the daily average so far. " +
+      "Also returns the top 3 models by cost.",
+    inputSchema: {
+      limitUSD: z.number().positive().describe("The budget in USD, e.g. 20"),
+      ...filterFields,
+    },
+  },
+  (args) => respond(() => checkBudget(realSource, args)),
 );
 
 server.registerTool(

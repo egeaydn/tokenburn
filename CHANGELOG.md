@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- MCP `get_spend_summary`: calendar `period` (`today`, `last_7_days`, `this_month`, `last_month`), `since`/`until` and `model` filters; responses include cache savings, cache hit rate and the resolved local date range
 - MCP server (`tokenburn-mcp`) with `get_spend_summary` and `list_providers`, so Claude can answer spending questions
 - Fix: `npx tokenburn-ai` now runs the CLI (the package exposes a `tokenburn-ai` command again)
 - `--csv` output for `daily`, `monthly` and `project`

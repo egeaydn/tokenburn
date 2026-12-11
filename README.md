@@ -68,6 +68,36 @@ tokenburn project
 
 Want another tool? Adding an adapter is one file, see [docs/writing-an-adapter.md](https://github.com/egeaydn/tokenburn/blob/master/docs/writing-an-adapter.md).
 
+## Use from Claude (MCP server)
+
+tokenburn also runs as an [MCP](https://modelcontextprotocol.io) server, so Claude can answer questions like "how much did I spend on AI tools this week, by model?" straight from your local logs.
+
+Add it to Claude Code once. `--scope user` makes it available in every project:
+
+```bash
+claude mcp add --scope user tokenburn -- npx -y -p tokenburn-ai tokenburn-mcp
+```
+
+Check it with `claude mcp list` (or `/mcp` inside Claude Code), then just ask in plain language. Claude picks the tool and the parameters itself.
+
+For Claude Desktop, add this to `mcpServers` in its config file (Settings → Developer → Edit Config) and restart the app:
+
+```json
+"tokenburn": {
+  "command": "npx",
+  "args": ["-y", "-p", "tokenburn-ai", "tokenburn-mcp"]
+}
+```
+
+On Windows, if the server does not start, use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "-p", "tokenburn-ai", "tokenburn-mcp"]`.
+
+| Tool | What it does |
+|---|---|
+| `get_spend_summary` | Totals grouped by `day`, `month`, `project` or `model`. Optional `last` (`7d`, `2w`), `provider` and `top` |
+| `list_providers` | Lists the AI tools whose logs tokenburn can read |
+
+Like the CLI, the server only reads files on your machine and makes no network requests.
+
 ## Commands
 
 | Command | What it shows |

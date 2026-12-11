@@ -1,0 +1,210 @@
+// ============================================================================
+// tokenburn MCP araçlarının mantığı (MCP'den bağımsız, saf TypeScript)
+//
+// server.ts sadece araçları kaydeder ve Claude ile konuşur. Asıl iş burada:
+// tarih aralığını çözmek, kayıtları süzmek, gruplamak ve JSON'a dönüştürmek.
+// Bu ayrım sayesinde araçları Claude'u çalıştırmadan vitest ile test edebiliyoruz.
+// ============================================================================
+
+import { aggregate, bucketKey, type GroupBy, type Row, totalOf } from "../core/aggregate.js";
+import { filterByDate, filterByModel, parseDate, parseLast } from "../core/filter.js";
+import type { UsageRecord } from "../providers/types.js";
+
+// Hazır dönemler. Claude "bu ay" dediğinde artık "son 7 gün" gibi bir tahmin
+// yapmak zorunda kalmıyor; doğrudan this_month gönderebiliyor.
+export const periods = ["today", "last_7_days", "this_month", "last_month"] as const;
+export type Period = (typeof periods)[number];
+
+/** Kayıt kaynağı: sağlayıcı adlarını alır, kayıt akışı döndürür. Testlerde sahte kaynak verilir. */
+export type RecordSource = (providers?: string[]) => AsyncIterable<UsageRecord>;
+
+export interface RangeQuery {
+  period?: Period;
+  last?: string;
+  since?: string;
+  until?: string;
+}
+
+export interface FilterQuery extends RangeQuery {
+  provider?: string;
+  model?: string;
+}
+
+export interface DateRange {
+  since?: Date;
+  until?: Date;
+}
+
+const startOfDay = (y: number, m: number, d: number) => new Date(y, m, d);
+const endOfDay = (y: number, m: number, d: number) => new Date(y, m, d, 23, 59, 59, 999);
+
+/**
+ * Sorgudaki tarih alanlarını tek bir aralığa çevirir (yerel saat, iki uç dahil).
+ * period, last ve since/until birbirinin alternatifi; birden fazlası verilirse hata.
+ */
+export function resolveRange(q: RangeQuery, now = new Date()): DateRange {
+  const used = [q.period, q.last, q.since ?? q.until].filter((v) => v !== undefined);
+  if (used.length > 1) {
+    throw new Error("Use only one of period, last, or since/until.");
+  }
+
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const d = now.getDate();
+
+  switch (q.period) {
+    case "today":
+      return { since: startOfDay(y, m, d), until: endOfDay(y, m, d) };
+    case "last_7_days":
+      return { since: startOfDay(y, m, d - 6), until: endOfDay(y, m, d) };
+    case "this_month":
+      return { since: startOfDay(y, m, 1), until: endOfDay(y, m, d) };
+    case "last_month":
+      // Ayın 0. günü = önceki ayın son günü. JavaScript tarihleri bunu kendisi taşır.
+      return { since: startOfDay(y, m - 1, 1), until: endOfDay(y, m, 0) };
+  }
+
+  if (q.last) return { since: parseLast(q.last, now) };
+
+  const since = q.since ? parseDate(q.since) : undefined;
+  const until = q.until ? parseDate(q.until, true) : undefined;
+  if (since && until && since > until) throw new Error("since must not be after until.");
+  return { since, until };
+}
+
+const splitList = (s?: string) =>
+  s
+    ?.split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+/** Kaynaktan kayıtları okur, tarih ve model filtrelerini uygular. */
+export function selectRecords(
+  source: RecordSource,
+  q: FilterQuery,
+  now = new Date(),
+): { records: AsyncIterable<UsageRecord>; range: DateRange } {
+  const range = resolveRange(q, now);
+  const dated = filterByDate(source(splitList(q.provider)), range);
+  const models = splitList(q.model);
+  const records = models && models.length > 0 ? filterByModel(dated, models) : dated;
+  return { records, range };
+}
+
+// USD'yi 4 haneye yuvarlıyoruz; Claude'a 0.123456789 gibi gürültü göndermeye gerek yok.
+const usd = (n: number) => Math.round(n * 10_000) / 10_000;
+
+/** Aralığı Claude'un okuyacağı biçime çevirir: yerel gün (YYYY-MM-DD), yoksa null. */
+export function describeRange(range: DateRange) {
+  return {
+    since: range.since ? bucketKey(range.since, "day") : null,
+    until: range.until ? bucketKey(range.until, "day") : null,
+  };
+}
+
+function rowJson(r: Row) {
+  return {
+    key: r.key,
+    costUSD: usd(r.costUSD),
+    cacheSavedUSD: usd(r.cacheSavedUSD),
+    inputTokens: r.inputTokens,
+    outputTokens: r.outputTokens,
+    cacheReadTokens: r.cacheReadTokens,
+    cacheWriteTokens: r.cacheWriteTokens,
+    providers: r.providers,
+    models: r.models,
+    // Fiyatı bilinmeyen modeller maliyete dahil değil; Claude bunu kullanıcıya söyleyebilsin.
+    unpricedModels: r.unpricedModels,
+  };
+}
+
+/** Girdi token'larının ne kadarı önbellekten geldi (0-100, tek ondalık). */
+function cacheHitPercent(r: Row): number {
+  const all = r.inputTokens + r.cacheReadTokens + r.cacheWriteTokens;
+  return all === 0 ? 0 : Math.round((r.cacheReadTokens / all) * 1000) / 10;
+}
+
+export interface SpendQuery extends FilterQuery {
+  by: GroupBy;
+  top?: number;
+}
+
+export async function spendSummary(source: RecordSource, q: SpendQuery, now = new Date()) {
+  const { records, range } = selectRecords(source, q, now);
+  const rows = await aggregate(records, q.by);
+  const total = totalOf(rows);
+  const shown = q.top ? rows.slice(0, q.top) : rows;
+
+  return {
+    by: q.by,
+    range: describeRange(range),
+    total: {
+      ...rowJson(total),
+      cacheHitPercent: cacheHitPercent(total),
+    },
+    // top kullanıldıysa toplam yine her şeyi kapsar; kaç satırın gizlendiğini de söylüyoruz.
+    rowCount: rows.length,
+    rows: shown.map(rowJson),
+    note: "Costs are API list-price equivalents, not what a subscription plan bills.",
+  };
+}
+
+// ----------------------------------------------------------------------------
+// check_budget: "Bu ay $20 sınırımı aştım mı?" sorusunun cevabı.
+// ----------------------------------------------------------------------------
+
+export interface BudgetQuery extends FilterQuery {
+  limitUSD: number;
+}
+
+const msPerDay = 86_400_000;
+/** İki tarih arasındaki takvim günü sayısı (iki uç dahil). Yaz saati kaymalarına karşı yuvarlıyoruz. */
+const daysBetween = (a: Date, b: Date) =>
+  Math.round(
+    (new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime() -
+      new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime()) /
+      msPerDay,
+  ) + 1;
+
+export async function checkBudget(source: RecordSource, q: BudgetQuery, now = new Date()) {
+  if (!Number.isFinite(q.limitUSD) || q.limitUSD <= 0) {
+    throw new Error("limitUSD must be a positive number.");
+  }
+  // Tarih verilmediyse bütçeler genelde aylıktır: varsayılan bu ay.
+  const hasRange = q.period ?? q.last ?? q.since ?? q.until;
+  const query: BudgetQuery = hasRange ? q : { ...q, period: "this_month" };
+
+  const { records, range } = selectRecords(source, query, now);
+  const byModel = await aggregate(records, "model");
+  const total = totalOf(byModel);
+  const spent = total.costUSD;
+
+  // Tahmin sadece "bu ay" için anlamlı: ayın geçen günlerindeki ortalama hızla ay sonu.
+  let projection: { dailyAverageUSD: number; projectedUSD: number; daysLeft: number } | null = null;
+  if (query.period === "this_month" && range.since) {
+    const elapsed = daysBetween(range.since, now);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const daysInMonth = monthEnd.getDate();
+    const daily = spent / elapsed;
+    projection = {
+      dailyAverageUSD: usd(daily),
+      projectedUSD: usd(daily * daysInMonth),
+      daysLeft: daysInMonth - elapsed,
+    };
+  }
+
+  return {
+    range: describeRange(range),
+    limitUSD: q.limitUSD,
+    spentUSD: usd(spent),
+    remainingUSD: usd(q.limitUSD - spent),
+    percentUsed: Math.round((spent / q.limitUSD) * 1000) / 10,
+    overBudget: spent > q.limitUSD,
+    projection,
+    projectedOverBudget: projection ? projection.projectedUSD > q.limitUSD : null,
+    // En çok harcayan 3 model: "neyi azaltmalıyım?" sorusuna doğrudan ipucu.
+    topModels: byModel.slice(0, 3).map((r) => ({ model: r.key, costUSD: usd(r.costUSD) })),
+    unpricedModels: total.unpricedModels,
+    note: "Costs are API list-price equivalents, not what a subscription plan bills.",
+  };
+}

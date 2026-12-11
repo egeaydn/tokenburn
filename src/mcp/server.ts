@@ -22,7 +22,7 @@ import type { UsageRecord } from "../providers/types.js";
 
 const server = new McpServer({
   name: "tokenburn",
-  version: "0.1.1",
+  version: "0.1.2",
 });
 
 // ----------------------------------------------------------------------------

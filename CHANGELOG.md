@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- MCP server (`tokenburn-mcp`) with `get_spend_summary` and `list_providers`, so Claude can answer spending questions
+- Fix: `npx tokenburn-ai` now runs the CLI (the package exposes a `tokenburn-ai` command again)
 - `--csv` output for `daily`, `monthly` and `project`
 - `--watch [seconds]` live mode, `--sort cost|key`, `month` command, and a stderr warning for unpriced models in `--json`/`--csv`
 - `--budget <usd>`: warn on stderr and exit with code 1 when total cost exceeds the limit

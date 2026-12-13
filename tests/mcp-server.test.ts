@@ -57,6 +57,16 @@ describe("MCP server over stdio", () => {
     expect(body.total.providers.sort()).toEqual(["claude-code", "codex"]);
   });
 
+  it("anonymizes project names end to end", async () => {
+    const res = await client.callTool({
+      name: "get_spend_summary",
+      arguments: { by: "project", anonymize: true },
+    });
+    const body = JSON.parse(textOf(res));
+    expect(body.rows.map((r: { key: string }) => r.key)[0]).toBe("Project 1");
+    expect(textOf(res)).not.toContain("demo-repo");
+  });
+
   it("returns a tool error, not a crash, for bad input", async () => {
     const res = await client.callTool({
       name: "get_spend_summary",

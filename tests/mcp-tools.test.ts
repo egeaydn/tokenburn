@@ -236,3 +236,47 @@ describe("comparePeriods", () => {
     );
   });
 });
+
+describe("anonymize", () => {
+  const secret = "/home/alice/secret-client";
+  const data: UsageRecord[] = [
+    rec(new Date(2026, 11, 10, 9), { project: "/home/alice/small", sessionId: "s-small" }),
+    rec(new Date(2026, 11, 10, 10), {
+      project: secret,
+      sessionId: "s-big",
+      inputTokens: 5_000_000,
+    }),
+    rec(new Date(2026, 11, 10, 11), { project: secret, sessionId: "s-big" }),
+  ];
+  const src: RecordSource = async function* () {
+    yield* data;
+  };
+
+  it("ranks projects by cost and hides every real path", async () => {
+    const s = await spendSummary(src, { by: "project", anonymize: true }, now);
+    expect(s.rows.map((r) => r.key)).toEqual(["Project 1", "Project 2"]);
+    expect(s.rows[0]?.costUSD).toBe(12); // the secret client: 6M tokens at $2
+    expect(s.anonymized).toBe(true);
+    expect(JSON.stringify(s)).not.toContain("alice");
+  });
+
+  it("uses the same names when grouping by something else", async () => {
+    const s = await spendSummary(src, { by: "session", anonymize: true }, now);
+    const big = s.rows.find((r) => r.key === "s-big");
+    expect(big?.projects).toEqual(["Project 1"]);
+    expect(JSON.stringify(s)).not.toContain("alice");
+  });
+
+  it("keeps names stable when top hides rows", async () => {
+    const s = await spendSummary(src, { by: "project", anonymize: true, top: 1 }, now);
+    expect(s.rows).toHaveLength(1);
+    expect(s.rows[0]?.key).toBe("Project 1");
+    expect(s.rowCount).toBe(2);
+  });
+
+  it("leaves paths alone unless asked", async () => {
+    const s = await spendSummary(src, { by: "project" }, now);
+    expect(s.rows[0]?.key).toBe(secret);
+    expect(s.anonymized).toBe(false);
+  });
+});

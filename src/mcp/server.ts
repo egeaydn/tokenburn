@@ -92,6 +92,12 @@ server.registerTool(
         .positive()
         .optional()
         .describe("Return only the first N rows; the total still covers everything."),
+      anonymize: z
+        .boolean()
+        .optional()
+        .describe(
+          "Replace project paths with 'Project 1..N' (ranked by cost). Use when the answer will be shared or pasted somewhere public.",
+        ),
     },
   },
   (args) => respond(() => spendSummary(realSource, args)),

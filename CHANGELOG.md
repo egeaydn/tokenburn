@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- MCP `get_spend_summary` `anonymize`: project paths become `Project 1..N` (ranked by cost, like `report --anonymize`) so answers can be shared safely
 - `tokenburn session` command and MCP `by: "session"`: find the most expensive individual sessions; rows now carry a `projects` list (also in `--json` output)
 - `tokenburn doctor`: shows where each adapter looks, how many requests and sessions it found, the period covered, and models without a price; hints at `CLAUDE_CONFIG_DIR` / `CODEX_HOME` when nothing is found
 - MCP `compare_periods` tool: this month vs last month with a same-days comparison, plus the models that changed most

@@ -102,9 +102,10 @@ export function describeRange(range: DateRange) {
   };
 }
 
-function rowJson(r: Row) {
+function rowJson(r: Row, alias?: Map<string, string>, by?: GroupBy) {
+  const rename = (p: string) => alias?.get(p) ?? p;
   return {
-    key: r.key,
+    key: by === "project" ? rename(r.key) : r.key,
     costUSD: usd(r.costUSD),
     cacheSavedUSD: usd(r.cacheSavedUSD),
     inputTokens: r.inputTokens,
@@ -112,7 +113,7 @@ function rowJson(r: Row) {
     cacheReadTokens: r.cacheReadTokens,
     cacheWriteTokens: r.cacheWriteTokens,
     providers: r.providers,
-    projects: r.projects,
+    projects: r.projects.map(rename),
     models: r.models,
     // Fiyatı bilinmeyen modeller maliyete dahil değil; Claude bunu kullanıcıya söyleyebilsin.
     unpricedModels: r.unpricedModels,
@@ -128,6 +129,8 @@ function cacheHitPercent(r: Row): number {
 export interface SpendQuery extends FilterQuery {
   by: GroupBy;
   top?: number;
+  /** Replace project paths with "Project 1..N", ranked by cost, so the output is safe to share. */
+  anonymize?: boolean;
 }
 
 export async function spendSummary(source: RecordSource, q: SpendQuery, now = new Date()) {
@@ -136,16 +139,25 @@ export async function spendSummary(source: RecordSource, q: SpendQuery, now = ne
   const total = totalOf(rows);
   const shown = q.top ? rows.slice(0, q.top) : rows;
 
+  // Same idea as `tokenburn report --anonymize`: the biggest spender is Project 1. The ranking
+  // always covers every project in range (not just the rows shown), so names stay stable.
+  let alias: Map<string, string> | undefined;
+  if (q.anonymize) {
+    const ranked = await aggregate(selectRecords(source, q, now).records, "project");
+    alias = new Map(ranked.map((r, i) => [r.key, `Project ${i + 1}`]));
+  }
+
   return {
     by: q.by,
     range: describeRange(range),
     total: {
-      ...rowJson(total),
+      ...rowJson(total, alias, q.by),
       cacheHitPercent: cacheHitPercent(total),
     },
     // top kullanıldıysa toplam yine her şeyi kapsar; kaç satırın gizlendiğini de söylüyoruz.
     rowCount: rows.length,
-    rows: shown.map(rowJson),
+    rows: shown.map((r) => rowJson(r, alias, q.by)),
+    anonymized: q.anonymize === true,
     note: "Costs are API list-price equivalents, not what a subscription plan bills.",
   };
 }

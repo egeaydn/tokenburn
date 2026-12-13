@@ -93,7 +93,7 @@ On Windows, if the server does not start, use `"command": "cmd"` with `"args": [
 
 | Tool | What it does |
 |---|---|
-| `get_spend_summary` | Cost, cache savings and tokens grouped by `day`, `month`, `project`, `model` or `session`. Filters: `period` (`today`, `last_7_days`, `this_month`, `last_month`), `last` (`7d`, `2w`), `since`/`until`, `provider`, `model`, `top` |
+| `get_spend_summary` | Cost, cache savings and tokens grouped by `day`, `month`, `project`, `model` or `session`. Filters: `period` (`today`, `last_7_days`, `this_month`, `last_month`), `last` (`7d`, `2w`), `since`/`until`, `provider`, `model`, `top`, `anonymize` (project paths become `Project 1..N`, safe to share) |
 | `check_budget` | Compares spend with a USD limit (default: this month), with a month-end projection and the top 3 models by cost |
 | `compare_periods` | This month vs last month (or any two periods): change in USD and percent, a same-days comparison for the running month, and the models that changed most |
 | `list_providers` | Lists the AI tools whose logs tokenburn can read |

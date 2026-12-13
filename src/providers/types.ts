@@ -19,6 +19,8 @@ export interface UsageRecord {
 
 export interface Provider {
   name: string;
+  /** Where the adapter looks for logs (shown by `tokenburn doctor`). */
+  location?: string;
   /** Streams usage records; must skip malformed lines instead of throwing. */
   read(): AsyncIterable<UsageRecord>;
 }

@@ -143,6 +143,7 @@ export async function* readSession(file: string): AsyncGenerator<UsageRecord> {
 export function codexProvider(dir: string = defaultCodexDir()): Provider {
   return {
     name: "codex",
+    location: dir,
     async *read() {
       const root = dir.replaceAll("\\", "/");
       const files = await fg(

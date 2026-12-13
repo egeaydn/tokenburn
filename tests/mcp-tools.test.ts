@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type RecordSource, resolveRange, spendSummary } from "../src/mcp/tools.js";
+import { checkBudget, type RecordSource, resolveRange, spendSummary } from "../src/mcp/tools.js";
 import type { UsageRecord } from "../src/providers/types.js";
 
 // Fixed "now": Wednesday 11 Dec 2026, 15:00 local time.
@@ -131,5 +131,43 @@ describe("spendSummary", () => {
     };
     const s = await spendSummary(tiny, { by: "day" }, now);
     expect(s.total.costUSD).toBe(0);
+  });
+});
+
+describe("checkBudget", () => {
+  it("defaults to this month and projects the month end", async () => {
+    const b = await checkBudget(source, { limitUSD: 10 }, now);
+    expect(b.range).toEqual({ since: "2026-12-01", until: "2026-12-11" });
+    expect(b.projection?.daysLeft).toBe(20);
+    expect(b.projection?.dailyAverageUSD).toBeCloseTo(b.spentUSD / 11, 3);
+    expect(b.projection?.projectedUSD).toBeCloseTo((b.spentUSD / 11) * 31, 2);
+    expect(b.remainingUSD).toBeCloseTo(10 - b.spentUSD, 4);
+    expect(b.topModels.length).toBeLessThanOrEqual(3);
+  });
+
+  it("flags overspend", async () => {
+    const b = await checkBudget(source, { limitUSD: 1, period: "last_month" }, now);
+    expect(b.spentUSD).toBe(2);
+    expect(b.overBudget).toBe(true);
+    expect(b.percentUsed).toBe(200);
+    expect(b.remainingUSD).toBe(-1);
+    // Projection only makes sense for the running month.
+    expect(b.projection).toBeNull();
+    expect(b.projectedOverBudget).toBeNull();
+  });
+
+  it("respects other range and model filters", async () => {
+    const b = await checkBudget(
+      source,
+      { limitUSD: 100, since: "2026-11-30", model: "sonnet" },
+      now,
+    );
+    expect(b.range.since).toBe("2026-11-30");
+    expect(b.topModels.map((m) => m.model)).toEqual(["claude-sonnet-5-5"]);
+    expect(b.spentUSD).toBe(4);
+  });
+
+  it("rejects a non-positive limit", async () => {
+    await expect(checkBudget(source, { limitUSD: 0 }, now)).rejects.toThrow(/positive/);
   });
 });

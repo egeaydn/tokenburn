@@ -41,7 +41,11 @@ describe("MCP server over stdio", () => {
 
   it("lists its tools", async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["get_spend_summary", "list_providers"]);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      "check_budget",
+      "get_spend_summary",
+      "list_providers",
+    ]);
   });
 
   it("summarises fixture usage by provider", async () => {

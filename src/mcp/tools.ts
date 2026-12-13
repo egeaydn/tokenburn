@@ -148,3 +148,63 @@ export async function spendSummary(source: RecordSource, q: SpendQuery, now = ne
     note: "Costs are API list-price equivalents, not what a subscription plan bills.",
   };
 }
+
+// ----------------------------------------------------------------------------
+// check_budget: "Bu ay $20 sınırımı aştım mı?" sorusunun cevabı.
+// ----------------------------------------------------------------------------
+
+export interface BudgetQuery extends FilterQuery {
+  limitUSD: number;
+}
+
+const msPerDay = 86_400_000;
+/** İki tarih arasındaki takvim günü sayısı (iki uç dahil). Yaz saati kaymalarına karşı yuvarlıyoruz. */
+const daysBetween = (a: Date, b: Date) =>
+  Math.round(
+    (new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime() -
+      new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime()) /
+      msPerDay,
+  ) + 1;
+
+export async function checkBudget(source: RecordSource, q: BudgetQuery, now = new Date()) {
+  if (!Number.isFinite(q.limitUSD) || q.limitUSD <= 0) {
+    throw new Error("limitUSD must be a positive number.");
+  }
+  // Tarih verilmediyse bütçeler genelde aylıktır: varsayılan bu ay.
+  const hasRange = q.period ?? q.last ?? q.since ?? q.until;
+  const query: BudgetQuery = hasRange ? q : { ...q, period: "this_month" };
+
+  const { records, range } = selectRecords(source, query, now);
+  const byModel = await aggregate(records, "model");
+  const total = totalOf(byModel);
+  const spent = total.costUSD;
+
+  // Tahmin sadece "bu ay" için anlamlı: ayın geçen günlerindeki ortalama hızla ay sonu.
+  let projection: { dailyAverageUSD: number; projectedUSD: number; daysLeft: number } | null = null;
+  if (query.period === "this_month" && range.since) {
+    const elapsed = daysBetween(range.since, now);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const daysInMonth = monthEnd.getDate();
+    const daily = spent / elapsed;
+    projection = {
+      dailyAverageUSD: usd(daily),
+      projectedUSD: usd(daily * daysInMonth),
+      daysLeft: daysInMonth - elapsed,
+    };
+  }
+
+  return {
+    range: describeRange(range),
+    limitUSD: q.limitUSD,
+    spentUSD: usd(spent),
+    remainingUSD: usd(q.limitUSD - spent),
+    percentUsed: Math.round((spent / q.limitUSD) * 1000) / 10,
+    overBudget: spent > q.limitUSD,
+    projection,
+    projectedOverBudget: projection ? projection.projectedUSD > q.limitUSD : null,
+    // En çok harcayan 3 model: "neyi azaltmalıyım?" sorusuna doğrudan ipucu.
+    topModels: byModel.slice(0, 3).map((r) => ({ model: r.key, costUSD: usd(r.costUSD) })),
+    unpricedModels: total.unpricedModels,
+    note: "Costs are API list-price equivalents, not what a subscription plan bills.",
+  };
+}

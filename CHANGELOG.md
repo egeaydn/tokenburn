@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `tokenburn session` command and MCP `by: "session"`: find the most expensive individual sessions; rows now carry a `projects` list (also in `--json` output)
 - `tokenburn doctor`: shows where each adapter looks, how many requests and sessions it found, the period covered, and models without a price; hints at `CLAUDE_CONFIG_DIR` / `CODEX_HOME` when nothing is found
 - MCP `compare_periods` tool: this month vs last month with a same-days comparison, plus the models that changed most
 - MCP `check_budget` tool: spend vs a USD limit, month-end projection and top models

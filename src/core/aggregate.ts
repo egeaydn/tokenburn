@@ -1,13 +1,15 @@
 import type { UsageRecord } from "../providers/types.js";
 import { cacheSavingsOf, costOf, defaultPrices, type PriceTable } from "./pricing.js";
 
-export type GroupBy = "day" | "month" | "project" | "model";
+export type GroupBy = "day" | "month" | "project" | "model" | "session";
 
 export interface Row {
   key: string;
   models: string[];
   /** Tools (providers) that contributed to this row. */
   providers: string[];
+  /** Working directories (normalized) seen in this row; one per session row. */
+  projects: string[];
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
@@ -39,6 +41,7 @@ export function normalizeProject(path: string): string {
 
 function keyOf(r: UsageRecord, by: GroupBy): string {
   if (by === "project") return normalizeProject(r.project);
+  if (by === "session") return r.sessionId;
   return by === "model" ? r.model : bucketKey(r.timestamp, by);
 }
 
@@ -46,6 +49,7 @@ const emptyRow = (key: string): Row => ({
   key,
   models: [],
   providers: [],
+  projects: [],
   inputTokens: 0,
   outputTokens: 0,
   cacheReadTokens: 0,
@@ -78,14 +82,15 @@ export async function aggregate(
     row.cacheWriteTokens += r.cacheWrite5mTokens + r.cacheWrite1hTokens;
     addUnique(row.models, r.model);
     addUnique(row.providers, r.provider);
+    addUnique(row.projects, normalizeProject(r.project));
     row.cacheSavedUSD += cacheSavingsOf(r, prices);
     const cost = costOf(r, prices);
     if (cost === null) addUnique(row.unpricedModels, r.model);
     else row.costUSD += cost;
   }
   const sorted = [...rows.values()];
-  // Time buckets read chronologically; projects and models read biggest spender first.
-  return by === "project" || by === "model"
+  // Time buckets read chronologically; the rest read biggest spender first.
+  return by !== "day" && by !== "month"
     ? sorted.sort((a, b) => b.costUSD - a.costUSD || a.key.localeCompare(b.key))
     : sorted.sort((a, b) => a.key.localeCompare(b.key));
 }

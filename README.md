@@ -93,7 +93,7 @@ On Windows, if the server does not start, use `"command": "cmd"` with `"args": [
 
 | Tool | What it does |
 |---|---|
-| `get_spend_summary` | Cost, cache savings and tokens grouped by `day`, `month`, `project` or `model`. Filters: `period` (`today`, `last_7_days`, `this_month`, `last_month`), `last` (`7d`, `2w`), `since`/`until`, `provider`, `model`, `top` |
+| `get_spend_summary` | Cost, cache savings and tokens grouped by `day`, `month`, `project`, `model` or `session`. Filters: `period` (`today`, `last_7_days`, `this_month`, `last_month`), `last` (`7d`, `2w`), `since`/`until`, `provider`, `model`, `top` |
 | `check_budget` | Compares spend with a USD limit (default: this month), with a month-end projection and the top 3 models by cost |
 | `compare_periods` | This month vs last month (or any two periods): change in USD and percent, a same-days comparison for the running month, and the models that changed most |
 | `list_providers` | Lists the AI tools whose logs tokenburn can read |
@@ -110,6 +110,7 @@ Like the CLI, the server only reads files on your machine and makes no network r
 | `tokenburn today` / `tokenburn week` | Per-day table for today / the last 7 days |
 | `tokenburn month` | Per-day table since the 1st of this month (handy with `--budget`) |
 | `tokenburn project` | Usage and cost per working directory, biggest first, merged across tools |
+| `tokenburn session` | Usage and cost per session, biggest first, labelled with the project and the first 8 characters of the session id |
 | `tokenburn report` | Self-contained HTML report with charts |
 | `tokenburn doctor` | Which tools' logs were found, where it looked, how much usage they hold, and which models have no price. Start here if a table comes out empty (`--json` available) |
 

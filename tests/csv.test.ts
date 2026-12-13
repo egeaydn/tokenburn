@@ -8,6 +8,7 @@ const row = (overrides: Partial<Row> = {}): Row => ({
   key: "2026-10-12",
   models: [],
   providers: [],
+  projects: [],
   inputTokens: 1000,
   outputTokens: 200,
   cacheReadTokens: 300,

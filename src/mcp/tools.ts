@@ -112,6 +112,7 @@ function rowJson(r: Row) {
     cacheReadTokens: r.cacheReadTokens,
     cacheWriteTokens: r.cacheWriteTokens,
     providers: r.providers,
+    projects: r.projects,
     models: r.models,
     // Fiyatı bilinmeyen modeller maliyete dahil değil; Claude bunu kullanıcıya söyleyebilsin.
     unpricedModels: r.unpricedModels,

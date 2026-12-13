@@ -79,10 +79,12 @@ server.registerTool(
   {
     description:
       "Spend and token usage of AI coding tools (Claude Code, Codex CLI) read from local logs, " +
-      "grouped by day, month, project or model. Returns USD cost, cache savings and token counts. " +
+      "grouped by day, month, project, model or session. Returns USD cost, cache savings and token counts. " +
       "With no date filter it covers all history.",
     inputSchema: {
-      by: z.enum(["day", "month", "project", "model"]).describe("How to group the rows"),
+      by: z
+        .enum(["day", "month", "project", "model", "session"])
+        .describe("How to group the rows. Use session for the most expensive individual sessions."),
       ...filterFields,
       top: z
         .number()

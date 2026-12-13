@@ -95,12 +95,23 @@ async function run(by: GroupBy, label: string, opts: Options) {
     console.log(pc.yellow("No usage data found."));
   } else {
     const isProject = by === "project";
+    const isSession = by === "session";
     const short = isProject ? shortenPaths(shown.map((r) => r.key)) : undefined;
+    // A session id alone says nothing: show the project it ran in plus the id's first 8 chars.
+    const shortProjects = isSession ? shortenPaths(shown.flatMap((r) => r.projects)) : undefined;
+    const sessionLabel = new Map(
+      shown.map((r) => [
+        r.key,
+        `${shortProjects?.get(r.projects[0] ?? "") ?? r.projects[0] ?? "?"} ${r.key.slice(0, 8)}`,
+      ]),
+    );
     console.log(
       renderTable(shown, total, {
         label,
-        detail: isProject || by === "model" ? "tools" : "models",
-        displayKey: short && ((key) => short.get(key) ?? key),
+        detail: isProject || isSession || by === "model" ? "tools" : "models",
+        displayKey: isSession
+          ? (key) => sessionLabel.get(key) ?? key
+          : short && ((key) => short.get(key) ?? key),
       }),
     );
   }
@@ -200,6 +211,10 @@ withCommonOptions(
 withCommonOptions(program.command("model").description("Usage and cost per model")).action((o) =>
   runOrWatch("model", "Model", o),
 );
+
+withCommonOptions(
+  program.command("session").description("Usage and cost per session, biggest first"),
+).action((o) => runOrWatch("session", "Session", o));
 
 withCommonOptions(program.command("today").description("Usage and cost for today")).action((o) =>
   runOrWatch("day", "Date", { ...o, last: "1d" }),

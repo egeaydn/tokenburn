@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { checkBudget, type RecordSource, resolveRange, spendSummary } from "../src/mcp/tools.js";
+import {
+  checkBudget,
+  comparePeriods,
+  type RecordSource,
+  resolveRange,
+  spendSummary,
+} from "../src/mcp/tools.js";
 import type { UsageRecord } from "../src/providers/types.js";
 
 // Fixed "now": Wednesday 11 Dec 2026, 15:00 local time.
@@ -169,5 +175,64 @@ describe("checkBudget", () => {
 
   it("rejects a non-positive limit", async () => {
     await expect(checkBudget(source, { limitUSD: 0 }, now)).rejects.toThrow(/positive/);
+  });
+});
+
+describe("comparePeriods", () => {
+  // claude-sonnet-5-5 input is $2 / 1M tokens; claude-haiku-5-5 is priced too.
+  const sonnet = (d: Date, millions = 1) => rec(d, { inputTokens: millions * 1_000_000 });
+  const data: UsageRecord[] = [
+    sonnet(new Date(2026, 10, 5, 12)), // Nov 5:  $2 (within the first 11 days)
+    sonnet(new Date(2026, 10, 20, 12), 2), // Nov 20: $4 (after day 11)
+    sonnet(new Date(2026, 11, 3, 12)), // Dec 3:  $2
+    sonnet(new Date(2026, 11, 10, 12)), // Dec 10: $2
+  ];
+  const src: RecordSource = async function* () {
+    yield* data;
+  };
+
+  it("compares this month with last month and with the same days of last month", async () => {
+    const c = await comparePeriods(src, {}, now);
+    expect(c.current.costUSD).toBe(4);
+    expect(c.previous.costUSD).toBe(6);
+    expect(c.changeUSD).toBe(-2);
+    expect(c.changePercent).toBe(-33.3);
+    // Only Nov 1-11 counts for the fair comparison: $2 -> $4 is +100%.
+    expect(c.likeForLike).toEqual({
+      previousUSD: 2,
+      changeUSD: 2,
+      changePercent: 100,
+      throughDay: 11,
+    });
+    expect(c.biggestModelChanges[0]).toMatchObject({ model: "claude-sonnet-5-5", changeUSD: -2 });
+  });
+
+  it("caps the like-for-like day at the end of a shorter previous month", async () => {
+    const mar31 = new Date(2026, 2, 31, 12); // February has 28 days
+    const feb = async function* () {
+      yield sonnet(new Date(2026, 1, 27, 12));
+      yield sonnet(mar31);
+    } satisfies RecordSource;
+    const c = await comparePeriods(feb, {}, mar31);
+    expect(c.likeForLike?.throughDay).toBe(28);
+    expect(c.likeForLike?.previousUSD).toBe(2);
+  });
+
+  it("reports a null percent when the previous period is empty", async () => {
+    const onlyNow: RecordSource = async function* () {
+      yield sonnet(new Date(2026, 11, 10, 12));
+    };
+    const c = await comparePeriods(onlyNow, {}, now);
+    expect(c.previous.costUSD).toBe(0);
+    expect(c.changePercent).toBeNull();
+    expect(c.likeForLike?.changePercent).toBeNull();
+  });
+
+  it("skips like-for-like for other period pairs and rejects identical ones", async () => {
+    const c = await comparePeriods(src, { current: "today", previous: "last_7_days" }, now);
+    expect(c.likeForLike).toBeNull();
+    await expect(comparePeriods(src, { current: "today", previous: "today" }, now)).rejects.toThrow(
+      /differ/,
+    );
   });
 });

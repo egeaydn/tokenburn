@@ -8,7 +8,8 @@
 // Araçlar:
 //   1. get_spend_summary → gün/ay/proje/modele göre harcama özeti
 //   2. check_budget      → bir harcama sınırına göre durum ve ay sonu tahmini
-//   3. list_providers    → okunabilen AI kodlama araçları
+//   3. compare_periods   → iki dönemin karşılaştırması (bu ay vs geçen ay)
+//   4. list_providers    → okunabilen AI kodlama araçları
 //
 // Açıklamalar (description) İngilizce, çünkü paket herkese açık ve Claude
 // hangi aracı seçeceğine bu metinlere bakarak karar veriyor.
@@ -20,7 +21,7 @@ import { z } from "zod";
 import pkg from "../../package.json" with { type: "json" };
 import { providerNames, selectProviders } from "../providers/index.js";
 import type { UsageRecord } from "../providers/types.js";
-import { checkBudget, periods, spendSummary } from "./tools.js";
+import { checkBudget, comparePeriods, periods, spendSummary } from "./tools.js";
 
 const server = new McpServer({
   name: "tokenburn",
@@ -107,6 +108,24 @@ server.registerTool(
     },
   },
   (args) => respond(() => checkBudget(realSource, args)),
+);
+
+server.registerTool(
+  "compare_periods",
+  {
+    description:
+      "Compares spend between two calendar periods (default: this_month vs last_month). " +
+      "For this_month vs last_month it also compares the same days of the month, because the " +
+      "running month is only partly over. Returns the change in USD and percent and the five " +
+      "models whose cost changed most.",
+    inputSchema: {
+      current: z.enum(periods).optional().describe("Default this_month"),
+      previous: z.enum(periods).optional().describe("Default last_month"),
+      provider: filterFields.provider,
+      model: filterFields.model,
+    },
+  },
+  (args) => respond(() => comparePeriods(realSource, args)),
 );
 
 server.registerTool(

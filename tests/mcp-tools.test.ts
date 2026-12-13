@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+import { type RecordSource, resolveRange, spendSummary } from "../src/mcp/tools.js";
+import type { UsageRecord } from "../src/providers/types.js";
+
+// Fixed "now": Wednesday 11 Dec 2026, 15:00 local time.
+const now = new Date(2026, 11, 11, 15);
+
+function rec(day: Date, over: Partial<UsageRecord> = {}): UsageRecord {
+  return {
+    timestamp: day,
+    provider: "claude-code",
+    model: "claude-sonnet-5-5",
+    project: "/work/app",
+    sessionId: "s1",
+    inputTokens: 1_000_000,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWrite5mTokens: 0,
+    cacheWrite1hTokens: 0,
+    ...over,
+  };
+}
+
+// claude-sonnet-5-5 input is $2 / 1M tokens, so each default record costs $2.
+const records: UsageRecord[] = [
+  rec(new Date(2026, 10, 30, 23)), // 30 Nov: last month
+  rec(new Date(2026, 11, 1, 0, 30)), // 1 Dec: this month
+  rec(new Date(2026, 11, 5, 12), { provider: "codex", model: "gpt-6-luna", project: "/work/api" }),
+  rec(new Date(2026, 11, 11, 9), { model: "claude-haiku-5-5" }),
+  rec(new Date(2026, 11, 11, 10), { model: "mystery-model-1" }),
+];
+
+const source: RecordSource = async function* (providers) {
+  for (const r of records) if (!providers || providers.includes(r.provider)) yield r;
+};
+
+const day = (d?: Date) =>
+  d &&
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+describe("resolveRange", () => {
+  it("resolves calendar periods in local time", () => {
+    const t = resolveRange({ period: "today" }, now);
+    expect([day(t.since), day(t.until)]).toEqual(["2026-12-11", "2026-12-11"]);
+
+    const w = resolveRange({ period: "last_7_days" }, now);
+    expect([day(w.since), day(w.until)]).toEqual(["2026-12-05", "2026-12-11"]);
+
+    const m = resolveRange({ period: "this_month" }, now);
+    expect([day(m.since), day(m.until)]).toEqual(["2026-12-01", "2026-12-11"]);
+
+    const lm = resolveRange({ period: "last_month" }, now);
+    expect([day(lm.since), day(lm.until)]).toEqual(["2026-11-01", "2026-11-30"]);
+  });
+
+  it("handles last_month across a year boundary", () => {
+    const r = resolveRange({ period: "last_month" }, new Date(2027, 0, 15));
+    expect([day(r.since), day(r.until)]).toEqual(["2026-12-01", "2026-12-31"]);
+  });
+
+  it("supports since/until and last", () => {
+    const r = resolveRange({ since: "2026-12-01", until: "2026-12-05" }, now);
+    expect([day(r.since), day(r.until)]).toEqual(["2026-12-01", "2026-12-05"]);
+    expect(r.until?.getHours()).toBe(23);
+    expect(day(resolveRange({ last: "2w" }, now).since)).toBe("2026-11-28");
+  });
+
+  it("returns an open range when nothing is given", () => {
+    expect(resolveRange({}, now)).toEqual({ since: undefined, until: undefined });
+  });
+
+  it("rejects conflicting or reversed inputs", () => {
+    expect(() => resolveRange({ period: "today", last: "7d" }, now)).toThrow(/only one/);
+    expect(() => resolveRange({ last: "7d", since: "2026-12-01" }, now)).toThrow(/only one/);
+    expect(() => resolveRange({ since: "2026-12-05", until: "2026-12-01" }, now)).toThrow(/after/);
+    expect(() => resolveRange({ since: "yesterday" }, now)).toThrow(/Invalid date/);
+  });
+});
+
+describe("spendSummary", () => {
+  it("filters to this month and reports the range as local days", async () => {
+    const s = await spendSummary(source, { by: "day", period: "this_month" }, now);
+    expect(s.range).toEqual({ since: "2026-12-01", until: "2026-12-11" });
+    expect(s.rows.map((r) => r.key)).toEqual(["2026-12-01", "2026-12-05", "2026-12-11"]);
+  });
+
+  it("keeps last month's record out of this month", async () => {
+    const s = await spendSummary(source, { by: "month", period: "last_month" }, now);
+    expect(s.rows.map((r) => r.key)).toEqual(["2026-11"]);
+    expect(s.total.costUSD).toBe(2);
+  });
+
+  it("filters by model substring, case-insensitive", async () => {
+    const s = await spendSummary(source, { by: "model", model: "SONNET,haiku" }, now);
+    expect(s.rows.map((r) => r.key).sort()).toEqual(["claude-haiku-5-5", "claude-sonnet-5-5"]);
+  });
+
+  it("filters by provider", async () => {
+    const s = await spendSummary(source, { by: "project", provider: "codex" }, now);
+    expect(s.rows.map((r) => r.key)).toEqual(["/work/api"]);
+  });
+
+  it("limits rows with top but keeps the full total", async () => {
+    const all = await spendSummary(source, { by: "day" }, now);
+    const top = await spendSummary(source, { by: "day", top: 1 }, now);
+    expect(top.rows).toHaveLength(1);
+    expect(top.rowCount).toBe(all.rows.length);
+    expect(top.total.costUSD).toBe(all.total.costUSD);
+  });
+
+  it("flags unpriced models instead of guessing a cost", async () => {
+    const s = await spendSummary(source, { by: "model", period: "today" }, now);
+    expect(s.total.unpricedModels).toEqual(["mystery-model-1"]);
+    const mystery = s.rows.find((r) => r.key === "mystery-model-1");
+    expect(mystery?.costUSD).toBe(0);
+  });
+
+  it("reports cache hit rate and cache savings", async () => {
+    const cached: RecordSource = async function* () {
+      yield rec(now, { inputTokens: 250_000, cacheReadTokens: 750_000 });
+    };
+    const s = await spendSummary(cached, { by: "day" }, now);
+    expect(s.total.cacheHitPercent).toBe(75);
+    // 750k cached tokens at ($2 - $0.10) per 1M saved
+    expect(s.total.cacheSavedUSD).toBeCloseTo(1.425, 4);
+  });
+
+  it("rounds USD to 4 decimals", async () => {
+    const tiny: RecordSource = async function* () {
+      yield rec(now, { inputTokens: 1 }); // $0.000002
+    };
+    const s = await spendSummary(tiny, { by: "day" }, now);
+    expect(s.total.costUSD).toBe(0);
+  });
+});

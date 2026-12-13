@@ -98,6 +98,7 @@ export function parseLine(line: string): ParsedLine | null {
 export function claudeCodeProvider(dirs: string[] = defaultClaudeDirs()): Provider {
   return {
     name: "claude-code",
+    location: dirs.join(", "),
     async *read() {
       const files = await fg(
         dirs.map((d) => `${d.replaceAll("\\", "/")}/projects/**/*.jsonl`),

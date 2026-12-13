@@ -5,6 +5,7 @@ import { Command, InvalidArgumentError, Option } from "commander";
 import pc from "picocolors";
 import pkg from "../package.json" with { type: "json" };
 import { aggregate, bucketKey, type GroupBy, totalOf } from "./core/aggregate.js";
+import { diagnose, renderDoctor } from "./core/doctor.js";
 import { filterByDate, filterByModel, parseDate, parseLast } from "./core/filter.js";
 import { shortenPaths } from "./core/paths.js";
 import { buildReport } from "./core/report.js";
@@ -218,6 +219,23 @@ withFilters(
   .option("--open", "open the report in your browser when done")
   .option("--anonymize", "replace project names with Project 1, 2, ... for safe sharing")
   .action((o) => report(o));
+
+program
+  .command("doctor")
+  .description("Check which tools' logs were found and how much usage they contain")
+  .option("--json", "machine readable output")
+  .action(async (o: { json?: boolean }) => {
+    const reports = await diagnose(selectProviders());
+    console.log(
+      o.json
+        ? JSON.stringify(reports, null, 2)
+        : renderDoctor(reports, {
+            version: pkg.version,
+            node: process.version,
+            platform: process.platform,
+          }),
+    );
+  });
 
 try {
   await program.parseAsync();

@@ -111,6 +111,7 @@ Like the CLI, the server only reads files on your machine and makes no network r
 | `tokenburn month` | Per-day table since the 1st of this month (handy with `--budget`) |
 | `tokenburn project` | Usage and cost per working directory, biggest first, merged across tools |
 | `tokenburn report` | Self-contained HTML report with charts |
+| `tokenburn doctor` | Which tools' logs were found, where it looked, how much usage they hold, and which models have no price. Start here if a table comes out empty (`--json` available) |
 
 Options shared by all of them:
 

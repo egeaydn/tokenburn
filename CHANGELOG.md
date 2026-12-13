@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `tokenburn doctor`: shows where each adapter looks, how many requests and sessions it found, the period covered, and models without a price; hints at `CLAUDE_CONFIG_DIR` / `CODEX_HOME` when nothing is found
 - MCP `compare_periods` tool: this month vs last month with a same-days comparison, plus the models that changed most
 - MCP `check_budget` tool: spend vs a USD limit, month-end projection and top models
 - MCP `get_spend_summary`: calendar `period` (`today`, `last_7_days`, `this_month`, `last_month`), `since`/`until` and `model` filters; responses include cache savings, cache hit rate and the resolved local date range
